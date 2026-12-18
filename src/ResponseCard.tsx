@@ -22,13 +22,25 @@ export function ResponseCard({ item: { request, response } }: { item: ResponseIt
     );
   }
   if (request.type !== 'question' || response.type !== 'answer') return null;
+  if (response.content === null) {
+    return (
+      <div className="acp-response">
+        <small>已取消回答</small>
+        <strong>{promptLabel(request.message)}</strong>
+      </div>
+    );
+  }
+  const answers = Object.entries(response.content);
   return (
-    <div className="acp-response">
-      <small>{response.content === null ? '已取消回答' : '已回答'}</small>
-      <strong>{promptLabel(request.message)}</strong>
-      {Object.entries(response.content ?? {}).map(([key, value]) => {
+    <details className="acp-response acp-answer" open>
+      <summary>
+        <strong>{promptLabel(request.message)}</strong>
+        <small>我的回答</small>
+      </summary>
+      {!answers.length && <div>未填写可选项</div>}
+      {answers.map(([key, value]) => {
         const field = request.schema.properties?.[key] as AnswerField | undefined;
-        const label = field?.title;
+        const label = field?.title || (answers.length > 1 ? key : undefined);
         const choices = field?.oneOf ?? field?.items?.anyOf;
         const display = (v: string | number | boolean) => {
           if (typeof v === 'boolean') return v ? '是' : '否';
@@ -45,6 +57,6 @@ export function ResponseCard({ item: { request, response } }: { item: ResponseIt
           </div>
         );
       })}
-    </div>
+    </details>
   );
 }

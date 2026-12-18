@@ -35,7 +35,7 @@ function FieldControl({
   const multiple = field.type === 'array';
   const choices = multiple ? field.items?.anyOf : field.oneOf;
   const options = multiple ? field.items?.enum : field.enum;
-  if (choices || (multiple && options)) {
+  if (choices || options) {
     const values: EnumOption[] = choices ?? options!.map((v) => ({ const: v, title: v }));
     return values.map((o) => (
       <label key={o.const} className="acp-choice">
@@ -53,27 +53,30 @@ function FieldControl({
       </label>
     ));
   }
-  if (options || field.type === 'boolean') {
+  if (field.type === 'boolean') {
     return (
       <select aria-label={label} name={name} required={required} defaultValue={String(value ?? '')}>
         <option value="">请选择</option>
-        {options ? (
-          options.map((v) => (
-            <option key={v} value={v}>
-              {promptLabel(v)}
-            </option>
-          ))
-        ) : (
-          <>
-            <option value="true">是</option>
-            <option value="false">否</option>
-          </>
-        )}
+        <option value="true">是</option>
+        <option value="false">否</option>
       </select>
     );
   }
   const numeric = field.type === 'integer' || field.type === 'number';
   if (!numeric && field.type !== 'string') return <span role="alert">暂不支持此字段</span>;
+  if (!numeric && !field.pattern) {
+    return (
+      <textarea
+        rows={2}
+        name={name}
+        aria-label={label}
+        required={required}
+        defaultValue={String(value ?? '')}
+        minLength={field.minLength}
+        maxLength={field.maxLength}
+      />
+    );
+  }
   return (
     <input
       name={name}
@@ -94,14 +97,18 @@ function FieldControl({
 export function Question({
   item,
   act,
+  heading = '向你提问',
+  disabled = false,
 }: {
   item: Pending;
+  heading?: string;
+  disabled?: boolean;
   act: (x: ChatAction) => void | Promise<void>;
 }) {
   const [saving, save] = useState(false);
   const [error, fail] = useState('');
   async function respond(action: ChatAction) {
-    if (saving) return;
+    if (disabled || saving) return;
     save(true);
     fail('');
     try {
@@ -138,7 +145,7 @@ export function Question({
           <button
             type="button"
             key={o.optionId}
-            disabled={saving}
+            disabled={disabled || saving}
             onClick={() => void respond({ type: 'permission', id: item.id, optionId: o.optionId })}
           >
             {promptLabel(o.name)}
@@ -177,13 +184,21 @@ export function Question({
   }
   return (
     <form className="acp-question" onSubmit={submit}>
-      <strong>{promptLabel(item.message)}</strong>
+      <div className="acp-question-heading">
+        <strong>{heading}</strong>
+        <small>{saving ? '正在提交…' : '等待回答'}</small>
+      </div>
+      <div className="acp-prompt">{promptLabel(item.message)}</div>
       {fields.map(([key, field]) => {
         const required = schema.required?.includes(key) ?? false;
         const label = promptLabel(field.title || key);
         const repeated = sameTitle(label, promptLabel(item.message));
         return (
-          <fieldset key={key} disabled={saving} aria-label={repeated ? label : undefined}>
+          <fieldset
+            key={key}
+            disabled={disabled || saving}
+            aria-label={repeated ? label : undefined}
+          >
             {!repeated && (
               <legend>
                 {label}
@@ -195,13 +210,13 @@ export function Question({
           </fieldset>
         );
       })}
-      {feedback}
-      <button type="submit" disabled={saving}>
+      {error && feedback}
+      <button type="submit" disabled={disabled || saving}>
         提交
       </button>
       <button
         type="button"
-        disabled={saving}
+        disabled={disabled || saving}
         onClick={() => void respond({ type: 'answer', id: item.id, content: null })}
       >
         取消
