@@ -39,13 +39,12 @@ export function AcpChat({
       >
         <div className="acp-items">
           <Transcript items={state.items} pending={state.pending} onOpenLink={onOpenLink} />
-          {state.busy && (
+          {state.pending.map((q) => (
+            <Question key={q.id} item={q} act={onAction} />
+          ))}
+          {state.busy && !state.pending.length && (
             <div role="status" className="acp-notice">
-              {state.pending.length
-                ? '等待你的回复'
-                : state.items.at(-1)?.kind === 'thought'
-                  ? '正在思考…'
-                  : '正在生成…'}
+              {state.items.at(-1)?.kind === 'thought' ? '正在思考…' : '正在生成…'}
             </div>
           )}
         </div>
@@ -65,13 +64,6 @@ export function AcpChat({
           >
             <ArrowDown />
           </button>
-        )}
-        {state.pending.length > 0 && (
-          <div className="acp-requests">
-            {state.pending.map((q) => (
-              <Question key={q.id} item={q} act={onAction} />
-            ))}
-          </div>
         )}
         <Composer
           allowImages={allowImages}
