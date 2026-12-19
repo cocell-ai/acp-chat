@@ -24,14 +24,19 @@ test('late tool updates preserve position, null retains a field and [] clears co
   assert.equal(items[0].tool.rawOutput, 'output');
   assert.deepEqual(items[0].tool.content, []);
 });
-test('a resolved request preserves siblings, cancelling interrupts pending work', () => {
+test('questions outlive a normal turn, resolving one preserves siblings, and cancelling clears them', () => {
   const events = [
     start,
     tool({ status: 'in_progress' }),
     ...['a', 'b'].map((id) => ({ type: 'question', id, message: id, schema: {} })),
-    { type: 'resolved', id: 'a' },
+    { type: 'stop', reason: 'end_turn' },
   ];
-  const state = events.reduce(reduceEvent, initialState);
+  const stopped = events.reduce(reduceEvent, initialState);
+  assert.equal(stopped.busy, false);
+  assert.deepEqual(stopped.pending.map((q) => q.id), ['a', 'b']);
+  const response = { type: 'answer', id: 'a', content: { confirmed: true } };
+  const state = reduceEvent(stopped, { type: 'resolved', id: 'a', response });
+  assert.deepEqual(state.items.at(-1), { kind: 'response', request: stopped.pending[0], response });
   assert.deepEqual(
     state.pending.map((q) => q.id),
     ['b'],
