@@ -178,18 +178,18 @@ export function reduceEvent(state: ChatState, event: ChatEvent): ChatState {
     case 'stop':
     case 'error': {
       const text = event.type === 'error' ? event.message : stopLabels[event.reason];
-      const items =
-        event.type === 'error' || event.reason === 'cancelled'
-          ? state.items.map((item, i) =>
-              i >= state.turnStart &&
-              item.kind === 'tool' &&
-              item.tool.status !== 'completed' &&
-              item.tool.status !== 'failed'
-                ? { ...item, interrupted: true }
-                : item,
-            )
-          : state.items;
-      const ended = { ...state, items, busy: false, pending: [] };
+      const interrupted = event.type === 'error' || event.reason === 'cancelled';
+      const items = interrupted
+        ? state.items.map((item, i) =>
+            i >= state.turnStart &&
+            item.kind === 'tool' &&
+            item.tool.status !== 'completed' &&
+            item.tool.status !== 'failed'
+              ? { ...item, interrupted: true }
+              : item,
+          )
+        : state.items;
+      const ended = { ...state, items, busy: false, pending: interrupted ? [] : state.pending };
       return text ? notice(ended, text) : ended;
     }
     case 'permission':

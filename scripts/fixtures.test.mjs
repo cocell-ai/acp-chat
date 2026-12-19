@@ -44,7 +44,13 @@ test('113 pinned ACP v1 snapshots replay offline and account for every source re
       assert.ok(!fixture.events.some((event) => event.type === 'resolved'));
       const state = replay(fixture.events);
       assert.equal(state.busy, false);
-      assert.deepEqual(state.pending, []);
+      const interruption = fixture.events.findLastIndex(
+        (event) => event.type === 'error' || (event.type === 'stop' && event.reason === 'cancelled'),
+      );
+      const unanswered = fixture.events.slice(interruption + 1).filter(
+        (event) => event.type === 'question' || event.type === 'permission',
+      );
+      assert.deepEqual(state.pending, unanswered);
     });
   }
 });
