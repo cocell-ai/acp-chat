@@ -4,13 +4,28 @@ import { Activity } from './Activity';
 import { memo, useState, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
 
-import { Check, CircleAlert, LoaderCircle, Terminal, Lightbulb } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, LoaderCircle, Terminal, Lightbulb } from 'lucide-react';
 import type { ChatItem, Pending } from './state';
 
 type LinkHandler = (href: string) => void;
 type ImageValue = { data: string; mimeType: string };
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>;
+type ActivityItem = Extract<ChatItem, { kind: 'tool' | 'child' | 'compaction' }>;
+
+function activityStatus(item: ActivityItem) {
+  switch (item.kind) {
+    case 'tool':
+      return item.interrupted ? 'interrupted' : item.tool.status ?? 'pending';
+    case 'compaction':
+      return item.status;
+    case 'child': {
+      const state = item.child.state;
+      if (state?.state === 'idle' && state.stopReason === 'error') return 'failed';
+      return state?.state === 'running' ? 'in_progress' : state?.state;
+    }
+  }
+}
 
 function Image({ image }: { image?: ImageValue }) {
   if (
@@ -144,13 +159,46 @@ export function Transcript({
   items,
   pending,
   onOpenLink,
+  groupActivity = false,
 }: {
   items: ChatItem[];
   pending: Pending[];
   onOpenLink?: LinkHandler;
+  groupActivity?: boolean;
 }) {
   const rows: ReactNode[] = [];
   let agentHeader = false;
+  let activity: { key: number; position: number; rows: ReactNode[]; items: ActivityItem[] } | undefined;
+  function addActivity(key: number, row: ReactNode, item?: ActivityItem) {
+    if (!groupActivity) {
+      rows.push(row);
+      return;
+    }
+    activity ??= { key, position: rows.length, rows: [], items: [] };
+    activity.rows.push(row);
+    if (item) activity.items.push(item);
+  }
+  function finishActivity() {
+    if (!activity) return;
+    const count = activity.items.filter((item) => item.kind === 'tool').length;
+    const statuses = new Set(activity.items.map(activityStatus));
+    const failed = statuses.has('failed');
+    const status = failed ? '有失败' : statuses.has('interrupted') ? '有中断' :
+      statuses.has('in_progress') || statuses.has('pending') ? '执行中' : '';
+    rows.splice(
+      activity.position,
+      0,
+      <details className="acp-turn-activity" key={'turn-activity:' + activity.key}>
+        <summary>
+          <ChevronRight aria-hidden="true" />
+          <span>执行过程{count ? ` · ${count} 次工具调用` : ''}</span>
+          {status && <span className="acp-turn-status" data-failed={failed || undefined}>{status}</span>}
+        </summary>
+        <div className="acp-turn-steps">{activity.rows}</div>
+      </details>,
+    );
+    activity = undefined;
+  }
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (item.kind === 'agent' && !item.image) {
@@ -164,6 +212,7 @@ export function Transcript({
       if (echoesForm(item.text, request)) continue;
     }
     if (item.kind === 'user') {
+      finishActivity();
       agentHeader = false;
       rows.push(
         <div key={i} className="acp-user">
@@ -186,15 +235,17 @@ export function Transcript({
       continue;
     }
     if (item.kind === 'child' || item.kind === 'compaction') {
-      rows.push(
+      addActivity(
+        i,
         <Activity
           key={item.kind === 'child' ? 'child:' + item.child.sessionId : 'compact:' + item.id}
           item={item}
         />,
+        item,
       );
       continue;
     }
-    if (!agentHeader) {
+    if (!agentHeader && (!groupActivity || item.kind === 'agent')) {
       rows.push(
         <div key={'header' + i} className="acp-mark">
           <span>‹/›</span>Agent
@@ -210,7 +261,8 @@ export function Transcript({
         const next = items[i];
         if (next.kind === 'thought') thoughts.push(next);
       }
-      rows.push(
+      addActivity(
+        start,
         <details className="acp-details acp-thought" key={start}>
           <summary>
             <Lightbulb />
@@ -228,6 +280,10 @@ export function Transcript({
         </details>,
       );
     } else if (item.kind === 'tool') {
+      if (groupActivity) {
+        addActivity(i, <Tool key={'tool:' + item.tool.toolCallId} item={item} />, item);
+        continue;
+      }
       const tools = [item];
       while (items[i + 1]?.kind === 'tool') {
         i++;
@@ -236,9 +292,11 @@ export function Transcript({
       }
       rows.push(<ToolGroup key={'tools:' + item.tool.toolCallId} tools={tools} />);
     } else if (item.kind === 'plan')
-      rows.push(
+      addActivity(
+        i,
         <div className="acp-details" key={i}>
           <strong>计划</strong>
+          {item.text && <Markdown text={item.text} onOpenLink={onOpenLink} />}
           {item.entries.map((x, j) => (
             <div key={j}>
               {x.status === 'completed' ? '✓' : '○'} {x.content}
@@ -254,6 +312,7 @@ export function Transcript({
         </div>,
       );
   }
+  finishActivity();
   return <>{rows}</>;
 }
 

@@ -17,7 +17,7 @@ export type ChatItem =
       image?: { data: string; mimeType: string };
     }
   | { kind: 'tool'; tool: ToolCallUpdate; interrupted?: boolean }
-  | { kind: 'plan'; entries: PlanEntry[]; planId?: string }
+  | { kind: 'plan'; entries: PlanEntry[]; planId?: string; text?: string }
   | { kind: 'child'; child: SubagentUpdate }
   | { kind: 'compaction'; id: string; status: string; text: string; error?: string | null }
   | { kind: 'response'; request: Pending; response: RequestResponse }
